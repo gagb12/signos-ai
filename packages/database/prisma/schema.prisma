@@ -1,0 +1,1009 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["fullTextSearch", "postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector"), pg_trgm]
+}
+
+// ============================================
+// USUARIOS Y AUTENTICACIÓN
+// ============================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  USER
+  GUEST
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum HearingStatus {
+  DEAF
+  HARD_OF_HEARING
+  HEARING
+  PREFER_NOT_SAY
+}
+
+enum PreferredLanguage {
+  ES
+  EN
+  PT
+  LSC
+  LSM
+  LIBRAS
+}
+
+model User {
+  id                String            @id @default(cuid())
+  email             String            @unique
+  emailVerified     DateTime?
+  name              String?
+  firstName         String?
+  lastName          String?
+  avatar            String?
+  phone             String?
+  phoneVerified     DateTime?
+  
+  // Profile
+  bio               String?
+  hearingStatus     HearingStatus?
+  preferredLanguage PreferredLanguage @default(ES)
+  timezone          String            @default("America/Bogota")
+  country           String?
+  city              String?
+  
+  // Security
+  password          String?
+  twoFactorEnabled  Boolean           @default(false)
+  twoFactorSecret   String?
+  
+  // Status
+  role              UserRole          @default(USER)
+  status            UserStatus        @default(ACTIVE)
+  
+  // Metadata
+  lastLoginAt       DateTime?
+  lastLoginIp       String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  
+  // Relations
+  accounts          Account[]
+  sessions          Session[]
+  organizations     OrganizationMember[]
+  subscriptions     Subscription[]
+  apiKeys           ApiKey[]
+  usageRecords      UsageRecord[]
+  conversations     Conversation[]
+  messages          Message[]
+  videos            Video[]
+  documents         Document[]
+  notifications     Notification[]
+  activityLogs      ActivityLog[]
+  favorites         Favorite[]
+  emergencyContacts EmergencyContact[]
+  jobApplications   JobApplication[]
+  
+  @@index([email])
+  @@index([status])
+  @@index([role])
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  ipAddress    String?
+  userAgent    String?
+  
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+  
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================
+// ORGANIZACIONES
+// ============================================
+
+enum OrganizationType {
+  BUSINESS
+  GOVERNMENT
+  EDUCATION
+  HEALTHCARE
+  BANKING
+  NGO
+  OTHER
+}
+
+enum OrganizationMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+  GUEST
+}
+
+model Organization {
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  logo        String?
+  website     String?
+  description String?
+  type        OrganizationType
+  
+  // Contact
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  country     String?
+  
+  // Billing
+  taxId       String?
+  billingEmail String?
+  
+  // Settings
+  settings    Json               @default("{}")
+  
+  // Metadata
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  
+  // Relations
+  members     OrganizationMember[]
+  workspaces  Workspace[]
+  subscription Subscription?
+  invoices    Invoice[]
+  apiKeys     ApiKey[]
+  webhooks    Webhook[]
+  integrations Integration[]
+  jobs        Job[]
+  
+  @@index([slug])
+  @@index([type])
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String                 @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrganizationMemberRole @default(MEMBER)
+  
+  invitedBy      String?
+  invitedAt      DateTime?
+  joinedAt       DateTime               @default(now())
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([organizationId, userId])
+  @@index([organizationId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+model Workspace {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String?
+  icon           String?
+  color          String?
+  
+  settings       Json     @default("{}")
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conversations  Conversation[]
+  documents      Document[]
+  
+  @@unique([organizationId, slug])
+  @@index([organizationId])
+  @@map("workspaces")
+}
+
+// ============================================
+// SUSCRIPCIONES Y FACTURACIÓN
+// ============================================
+
+enum PlanType {
+  FREE
+  STARTER
+  PROFESSIONAL
+  BUSINESS
+  ENTERPRISE
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  TRIALING
+  PAUSED
+}
+
+model Subscription {
+  id             String             @id @default(cuid())
+  userId         String?            @unique
+  organizationId String?            @unique
+  
+  plan           PlanType
+  status         SubscriptionStatus
+  interval       BillingInterval
+  
+  // Pricing
+  amount         Decimal            @db.Decimal(10, 2)
+  currency       String             @default("USD")
+  
+  // Limits
+  limits         Json               @default("{}")
+  
+  // Dates
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  cancelAt           DateTime?
+  canceledAt         DateTime?
+  trialStart         DateTime?
+  trialEnd           DateTime?
+  
+  // Payment
+  stripeCustomerId       String?
+  stripeSubscriptionId   String?
+  stripePriceId          String?
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invoices       Invoice[]
+  
+  @@index([status])
+  @@index([plan])
+  @@map("subscriptions")
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  subscriptionId   String
+  organizationId   String
+  
+  number           String        @unique
+  status           InvoiceStatus
+  
+  // Amounts
+  subtotal         Decimal       @db.Decimal(10, 2)
+  tax              Decimal       @db.Decimal(10, 2)
+  total            Decimal       @db.Decimal(10, 2)
+  amountPaid       Decimal       @db.Decimal(10, 2) @default(0)
+  amountDue        Decimal       @db.Decimal(10, 2)
+  currency         String        @default("USD")
+  
+  // Dates
+  issuedAt         DateTime      @default(now())
+  dueAt            DateTime
+  paidAt           DateTime?
+  voidedAt         DateTime?
+  
+  // Payment
+  stripeInvoiceId  String?
+  stripePaymentId  String?
+  
+  // PDF
+  pdfUrl           String?
+  
+  items            Json          @default("[]")
+  metadata         Json          @default("{}")
+  
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  
+  subscription     Subscription  @relation(fields: [subscriptionId], references: [id])
+  organization     Organization  @relation(fields: [organizationId], references: [id])
+  
+  @@index([organizationId])
+  @@index([status])
+  @@index([number])
+  @@map("invoices")
+}
+
+// ============================================
+// API Y WEBHOOKS
+// ============================================
+
+model ApiKey {
+  id             String   @id @default(cuid())
+  userId         String?
+  organizationId String?
+  
+  name           String
+  key            String   @unique
+  secret         String
+  
+  // Permissions
+  permissions    Json     @default("[]")
+  
+  // Rate Limiting
+  rateLimit      Int      @default(1000)
+  rateLimitWindow Int     @default(60)
+  
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  
+  isActive       Boolean  @default(true)
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  user           User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  @@index([key])
+  @@index([userId])
+  @@index([organizationId])
+  @@map("api_keys")
+}
+
+enum WebhookEvent {
+  CONVERSATION_CREATED
+  CONVERSATION_COMPLETED
+  TRANSLATION_COMPLETED
+  SUBSCRIPTION_CREATED
+  SUBSCRIPTION_UPDATED
+  SUBSCRIPTION_CANCELED
+  INVOICE_PAID
+  INVOICE_FAILED
+  USER_CREATED
+  USER_UPDATED
+}
+
+model Webhook {
+  id             String   @id @default(cuid())
+  organizationId String
+  
+  url            String
+  events         WebhookEvent[]
+  secret         String
+  
+  isActive       Boolean  @default(true)
+  
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  deliveries     WebhookDelivery[]
+  
+  @@index([organizationId])
+  @@map("webhooks")
+}
+
+enum WebhookDeliveryStatus {
+  SUCCESS
+  FAILED
+  PENDING
+}
+
+model WebhookDelivery {
+  id         String                @id @default(cuid())
+  webhookId  String
+  
+  event      WebhookEvent
+  payload    Json
+  response   Json?
+  status     WebhookDeliveryStatus
+  statusCode Int?
+  
+  attempts   Int                   @default(0)
+  nextRetry  DateTime?
+  
+  createdAt  DateTime              @default(now())
+  
+  webhook    Webhook @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  
+  @@index([webhookId])
+  @@index([status])
+  @@map("webhook_deliveries")
+}
+
+// ============================================
+// CONVERSACIONES Y MENSAJES
+// ============================================
+
+enum ConversationType {
+  SPEECH_TO_TEXT
+  TEXT_TO_SPEECH
+  SIGN_TO_TEXT
+  TEXT_TO_SIGN
+  VOICE_TO_SIGN
+  SIGN_TO_VOICE
+  LIVE_MEETING
+  LIVE_TRANSLATOR
+  EMERGENCY
+}
+
+model Conversation {
+  id          String           @id @default(cuid())
+  userId      String
+  workspaceId String?
+  
+  type        ConversationType
+  title       String?
+  
+  // Settings
+  sourceLanguage String?
+  targetLanguage String?
+  settings    Json             @default("{}")
+  
+  // Status
+  isActive    Boolean          @default(true)
+  startedAt   DateTime         @default(now())
+  endedAt     DateTime?
+  
+  // Metadata
+  metadata    Json             @default("{}")
+  
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  messages    Message[]
+  
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([type])
+  @@map("conversations")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  
+  role           MessageRole
+  content        String
+  
+  // Translation
+  originalContent String?
+  translatedContent String?
+  detectedLanguage String?
+  
+  // Media
+  audioUrl       String?
+  videoUrl       String?
+  avatarUrl      String?
+  
+  // AI Metadata
+  model          String?
+  tokens         Int?
+  confidence     Float?
+  
+  metadata       Json     @default("{}")
+  
+  createdAt      DateTime @default(now())
+  
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([conversationId])
+  @@index([userId])
+  @@map("messages")
+}
+
+// ============================================
+// VIDEOS Y DOCUMENTOS
+// ============================================
+
+enum VideoStatus {
+  UPLOADING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Video {
+  id          String      @id @default(cuid())
+  userId      String
+  
+  title       String
+  description String?
+  
+  // Files
+  originalUrl String
+  processedUrl String?
+  subtitlesUrl String?
+  avatarUrl   String?
+  thumbnailUrl String?
+  
+  // Metadata
+  duration    Int?
+  size        Int?
+  format      String?
+  resolution  String?
+  
+  // Processing
+  status      VideoStatus @default(UPLOADING)
+  progress    Int         @default(0)
+  
+  // Translation
+  sourceLanguage String?
+  targetLanguage String?
+  
+  // AI
+  transcription String?
+  translation   String?
+  
+  metadata    Json        @default("{}")
+  
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([status])
+  @@map("videos")
+}
+
+enum DocumentStatus {
+  UPLOADING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Document {
+  id          String         @id @default(cuid())
+  userId      String
+  workspaceId String?
+  
+  title       String
+  description String?
+  
+  // Files
+  originalUrl String
+  processedUrl String?
+  
+  // Metadata
+  size        Int?
+  mimeType    String?
+  pages       Int?
+  
+  // Processing
+  status      DocumentStatus @default(UPLOADING)
+  progress    Int            @default(0)
+  
+  // Content
+  extractedText String?
+  summary       String?
+  
+  // Embeddings for RAG
+  embeddings    Unsupported("vector(1536)")?
+  
+  metadata    Json           @default("{}")
+  
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  
+  @@index([userId])
+  @@index([workspaceId])
+  @@index([status])
+  @@map("documents")
+}
+
+// ============================================
+// EMPLEO
+// ============================================
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+  REMOTE
+}
+
+model Job {
+  id             String    @id @default(cuid())
+  organizationId String
+  
+  title          String
+  description    String
+  requirements   String?
+  benefits       String?
+  
+  type           JobType
+  status         JobStatus @default(DRAFT)
+  
+  // Location
+  isRemote       Boolean   @default(false)
+  location       String?
+  country        String?
+  city           String?
+  
+  // Salary
+  salaryMin      Decimal?  @db.Decimal(10, 2)
+  salaryMax      Decimal?  @db.Decimal(10, 2)
+  salaryCurrency String?   @default("USD")
+  
+  // Accessibility
+  deafFriendly   Boolean   @default(true)
+  signLanguage   String[]  @default([])
+  
+  // Metadata
+  views          Int       @default(0)
+  applicants     Int       @default(0)
+  
+  publishedAt    DateTime?
+  closedAt       DateTime?
+  
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  applications   JobApplication[]
+  
+  @@index([organizationId])
+  @@index([status])
+  @@index([type])
+  @@map("jobs")
+}
+
+enum ApplicationStatus {
+  PENDING
+  REVIEWING
+  INTERVIEW
+  ACCEPTED
+  REJECTED
+}
+
+model JobApplication {
+  id         String            @id @default(cuid())
+  jobId      String
+  userId     String
+  
+  coverLetter String?
+  resumeUrl   String?
+  videoUrl    String?
+  
+  status     ApplicationStatus @default(PENDING)
+  
+  // AI Matching
+  matchScore  Float?
+  aiAnalysis  Json?
+  
+  appliedAt  DateTime          @default(now())
+  reviewedAt DateTime?
+  updatedAt  DateTime          @updatedAt
+  
+  job        Job  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([jobId, userId])
+  @@index([jobId])
+  @@index([userId])
+  @@index([status])
+  @@map("job_applications")
+}
+
+// ============================================
+// INTEGRACIONES
+// ============================================
+
+enum IntegrationType {
+  WHATSAPP
+  ZOOM
+  GOOGLE_MEET
+  MICROSOFT_TEAMS
+  SLACK
+  DISCORD
+  GOOGLE_CALENDAR
+  OUTLOOK
+  GOOGLE_DRIVE
+  ONEDRIVE
+  DROPBOX
+}
+
+model Integration {
+  id             String          @id @default(cuid())
+  organizationId String
+  
+  type           IntegrationType
+  name           String
+  
+  // Credentials
+  accessToken    String?
+  refreshToken   String?
+  expiresAt      DateTime?
+  
+  // Settings
+  settings       Json            @default("{}")
+  
+  isActive       Boolean         @default(true)
+  
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  @@unique([organizationId, type])
+  @@index([organizationId])
+  @@map("integrations")
+}
+
+// ============================================
+// USO Y ANALYTICS
+// ============================================
+
+enum UsageType {
+  SPEECH_TO_TEXT
+  TEXT_TO_SPEECH
+  SIGN_TO_TEXT
+  TEXT_TO_SIGN
+  VOICE_TO_SIGN
+  SIGN_TO_VOICE
+  VIDEO_TRANSLATION
+  DOCUMENT_TRANSLATION
+  LIVE_MEETING
+  AI_CHAT
+  API_CALL
+}
+
+model UsageRecord {
+  id        String    @id @default(cuid())
+  userId    String
+  
+  type      UsageType
+  
+  // Consumption
+  units     Int       @default(1)
+  tokens    Int?
+  duration  Int?
+  
+  // Cost
+  cost      Decimal?  @db.Decimal(10, 4)
+  currency  String?   @default("USD")
+  
+  // AI Model
+  model     String?
+  provider  String?
+  
+  // Metadata
+  metadata  Json      @default("{}")
+  
+  createdAt DateTime  @default(now())
+  
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+  @@map("usage_records")
+}
+
+// ============================================
+// NOTIFICACIONES
+// ============================================
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  
+  type      NotificationType
+  title     String
+  message   String
+  
+  link      String?
+  icon      String?
+  
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  
+  metadata  Json             @default("{}")
+  
+  createdAt DateTime         @default(now())
+  
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([isRead])
+  @@map("notifications")
+}
+
+// ============================================
+// LOGS Y AUDITORÍA
+// ============================================
+
+enum ActivityAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  INVITE
+  REMOVE
+  UPLOAD
+  DOWNLOAD
+  SHARE
+  REVOKE
+}
+
+model ActivityLog {
+  id         String         @id @default(cuid())
+  userId     String
+  
+  action     ActivityAction
+  resource   String
+  resourceId String?
+  
+  ipAddress  String?
+  userAgent  String?
+  
+  metadata   Json           @default("{}")
+  
+  createdAt  DateTime       @default(now())
+  
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+// ============================================
+// FAVORITOS Y CONTACTOS
+// ============================================
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String
+  
+  type       String
+  resourceId String
+  
+  createdAt  DateTime @default(now())
+  
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([userId, type, resourceId])
+  @@index([userId])
+  @@map("favorites")
+}
+
+model EmergencyContact {
+  id        String   @id @default(cuid())
+  userId    String
+  
+  name      String
+  phone     String
+  email     String?
+  relation  String?
+  
+  isPrimary Boolean  @default(false)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
+  @@map("emergency_contacts")
+}
+
+// ============================================
+// SISTEMA
+// ============================================
+
+model SystemStatus {
+  id          String   @id @default(cuid())
+  
+  name        String   @unique
+  status      String   // operational, degraded, outage
+  message     String?
+  
+  updatedAt   DateTime @updatedAt
+  
+  @@map("system_status")
+}
+
+model Feature {
+  id          String   @id @default(cuid())
+  
+  key         String   @unique
+  name        String
+  description String?
+  isEnabled   Boolean  @default(false)
+  
+  rolloutPercentage Int @default(0)
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("features")
+}

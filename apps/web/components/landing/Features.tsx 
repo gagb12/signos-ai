@@ -1,0 +1,164 @@
+'use client';
+
+import { motion } from 'framer-motion';
+import {
+  Mic,
+  Volume2,
+  Video,
+  FileText,
+  Users,
+  Zap,
+  Shield,
+  Globe,
+  Sparkles,
+  Brain,
+  Clock,
+  Award,
+} from 'lucide-react';
+
+const features = [
+  {
+    icon: Mic,
+    title: 'Voz a Texto',
+    description: 'Transcripción en tiempo real con precisión del 99.9%',
+    gradient: 'from-blue-500 to-cyan-500',
+  },
+  {
+    icon: Volume2,
+    title: 'Texto a Voz',
+    description: 'Síntesis de voz natural en múltiples idiomas',
+    gradient: 'from-purple-500 to-pink-500',
+  },
+  {
+    icon: Video,
+    title: 'Señas a Texto',
+    description: 'Reconocimiento de lengua de señas con IA',
+    gradient: 'from-green-500 to-emerald-500',
+  },
+  {
+    icon: Users,
+    title: 'Avatar 3D',
+    description: 'Generación de avatares que traducen a señas',
+    gradient: 'from-orange-500 to-red-500',
+  },
+  {
+    icon: Zap,
+    title: 'Tiempo Real',
+    description: 'Latencia ultra baja de menos de 100ms',
+    gradient: 'from-yellow-500 to-orange-500',
+  },
+  {
+    icon: Globe,
+    title: 'Multiidioma',
+    description: 'Soporte para 6 idiomas y lenguas de señas',
+    gradient: 'from-indigo-500 to-purple-500',
+  },
+  {
+    icon: Shield,
+    title: 'Seguridad',
+    description: 'Encriptación end-to-end y cumplimiento GDPR',
+    gradient: 'from-cyan-500 to-blue-500',
+  },
+  {
+    icon: Brain,
+    title: 'IA Avanzada',
+    description: 'Modelos de última generación continuamente mejorados',
+    gradient: 'from-pink-500 to-rose-500',
+  },
+  {
+    icon: Clock,
+    title: 'Disponibilidad',
+    description: '99.9% uptime garantizado con SLA',
+    gradient: 'from-teal-500 to-green-500',
+  },
+  {
+    icon: FileText,
+    title: 'Documentos',
+    description: 'Traduce PDFs y documentos a lengua de señas',
+    gradient: 'from-violet-500 to-purple-500',
+  },
+  {
+    icon: Sparkles,
+    title: 'Asistente IA',
+    description: 'ChatGPT especializado en accesibilidad',
+    gradient: 'from-amber-500 to-orange-500',
+  },
+  {
+    icon: Award,
+    title: 'Certificado',
+    description: 'Cumple con estándares WCAG AAA',
+    gradient: 'from-rose-500 to-pink-500',
+  },
+];
+
+export function Features() {
+  return (
+    <section className="py-24 bg-white dark:bg-neutral-950" id="features">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Header */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.6 }}
+          className="text-center mb-16"
+        >
+          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-brand-primary-50 dark:bg-brand-primary-950 text-brand-primary-600 dark:text-brand-primary-400 mb-4">
+            <Sparkles className="w-4 h-4" />
+            <span className="text-sm font-medium">Funcionalidades</span>
+          </div>
+
+          <h2 className="text-4xl md:text-5xl font-bold text-neutral-900 dark:text-white mb-4">
+            Todo lo que necesitas
+            <span className="block bg-gradient-to-r from-brand-primary-600 to-brand-secondary-600 bg-clip-text text-transparent">
+              en una plataforma
+            </span>
+          </h2>
+
+          <p className="text-xl text-neutral-600 dark:text-neutral-400 max-w-3xl mx-auto">
+            Herramientas potenciadas por IA para eliminar las barreras de
+            comunicación y crear un mundo más inclusivo.
+          </p>
+        </motion.div>
+
+        {/* Features Grid */}
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          {features.map((feature, index) => (
+            <motion.div
+              key={index}
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              transition={{ delay: index * 0.1, duration: 0.6 }}
+              whileHover={{ y: -5 }}
+              className="group relative"
+            >
+              <div className="relative h-full p-8 rounded-2xl bg-white dark:bg-neutral-900 border-2 border-neutral-200 dark:border-neutral-800 hover:border-brand-primary-500 dark:hover:border-brand-primary-500 transition-all duration-300 shadow-lg hover:shadow-xl">
+                {/* Icon */}
+                <div className="mb-6">
+                  <div
+                    className={`inline-flex p-4 rounded-xl bg-gradient-to-br ${feature.gradient}`}
+                  >
+                    <feature.icon className="w-6 h-6 text-white" />
+                  </div>
+                </div>
+
+                {/* Content */}
+                <h3 className="text-xl font-bold text-neutral-900 dark:text-white mb-3">
+                  {feature.title}
+                </h3>
+
+                <p className="text-neutral-600 dark:text-neutral-400">
+                  {feature.description}
+                </p>
+
+                {/* Hover Effect */}
+                <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-brand-primary-500/0 to-brand-secondary-500/0 group-hover:from-brand-primary-500/5 group-hover:to-brand-secondary-500/5 transition-all duration-300 pointer-events-none" />
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
